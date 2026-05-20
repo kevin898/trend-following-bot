@@ -478,14 +478,76 @@ Total **before live micro**: ~5 tháng (vs 2 tháng plan ban đầu). Đây là 
 
 ---
 
-## 15. Open Questions cho Implementation Plan
+## 15. Environment & Infrastructure (confirmed)
 
-1. VPS spec recommended? (CPU/RAM/GPU không cần — chạy inference CPU)
-2. Broker chọn nào? (cần spread thấp, swap reasonable, MT5 native)
-3. GPU local cho training? (5M timesteps PPO sẽ cần)
-4. Telegram channel hay personal chat?
-5. Multi-user dashboard hay single-user?
+| Item | Decision |
+|------|----------|
+| **VPS** | Windows, CPU-only, RAM ≥ 8GB (inference + ZeroMQ server + Streamlit) |
+| **Broker** | TBD trong implementation — cần MT5 native, spread XAU < 30 pts, swap reasonable |
+| **GPU** | **Không có local GPU** — xem §16 training strategy |
+| **Telegram** | Personal chat (1 user) |
+| **Dashboard** | Single-user, localhost |
 
 ---
 
-**Next step**: Sau khi approve spec này → invoke `writing-plans` skill để tạo implementation plan chi tiết theo phases.
+## 16. CPU-Only Training Strategy (Critical Adjustment)
+
+Không có GPU local → cần điều chỉnh training strategy đáng kể.
+
+### 16.1 LSTM Training (chấp nhận CPU)
+
+- LSTM 2-layer/128 units không quá nặng
+- 5 năm M15 data ≈ 100k samples × 60 timesteps × 48 features
+- Estimated CPU training time: **6-12 giờ trên Ryzen/i7 modern**
+- **Acceptable** — chạy overnight 1-2 lần
+
+### 16.2 RL Training (CẦN cloud GPU tạm thời)
+
+PPO 5M timesteps trên CPU = **3-7 ngày liên tục** — không khả thi.
+
+**Giải pháp (theo thứ tự ưu tiên):**
+
+**Option 1 — Google Colab Pro ($10/tháng)** *(Recommended)*
+- T4 GPU, đủ cho PPO
+- Train RL trong notebook, export model.zip → download về VPS
+- Chỉ trả tiền tháng nào cần retrain (~1-2 tháng/năm)
+- **Pros**: Rẻ nhất, không cần setup
+- **Cons**: 12h session limit (chia training thành chunks với checkpoint)
+
+**Option 2 — Vast.ai / RunPod (theo giờ)**
+- RTX 3090/4090 ~$0.20-0.40/giờ
+- 5M timesteps ≈ 4-8 giờ → ~$2-3 cho một full train
+- **Pros**: Mạnh, không session limit
+- **Cons**: Cần setup Docker, billing realtime
+
+**Option 3 — Reduce scope**
+- Giảm xuống 2M timesteps (≈ 1-2 ngày CPU)
+- Smaller network: [64, 64]
+- **Cons**: Performance có thể kém hơn
+
+### 16.3 Training Pipeline với Cloud
+
+```
+Local VPS (Windows CPU)         Cloud GPU (Colab/Vast)
+─────────────────────           ─────────────────────
+Data collection         ─────►   (transferred via Drive/SCP)
+Feature engineering              Train PPO (4-8h)
+Train LSTM (overnight)           Export model.zip + metadata
+                        ◄─────   Download to VPS
+Inference (CPU)
+Live trading
+```
+
+### 16.4 Recommendation cho Phase 1
+
+→ **Bắt đầu với Option 1 (Colab Pro)**:
+- Setup Colab notebook trong Phase 5 (RL training)
+- Sync code qua GitHub
+- Sync data qua Google Drive
+- Export model qua Drive về VPS
+
+Khi system stable + retraining tự động → có thể upgrade lên Option 2 với scheduled jobs.
+
+---
+
+**Next step**: Invoke `writing-plans` skill để tạo implementation plan chi tiết theo phases.

@@ -1,0 +1,38 @@
+# Trend Following Bot — Settings
+project:
+  name: trend-following-bot
+  version: 0.1.0
+
+paths:
+  data_raw: data/raw
+  data_processed: data/processed
+  models: data/models
+  logs: logs
+
+trading:
+  primary_symbol: XAUUSD
+  symbols:
+    - XAUUSD
+  timeframes:
+    - M15  # primary
+    - H1   # multi-tf context
+    - H4   # higher-tf trend
+
+mt5:
+  connection_timeout_ms: 60000
+  retry_attempts: 3
+  retry_delay_sec: 2
+
+data_collection:
+  history_years: 5
+  batch_size: 100000  # bars per fetch call
+  default_start_year: 2021
+
+database:
+  url: sqlite:///data/state.db
+  echo: false
+
+logging:
+  level: INFO
+  rotation: 10 MB
+  retention: 30 days

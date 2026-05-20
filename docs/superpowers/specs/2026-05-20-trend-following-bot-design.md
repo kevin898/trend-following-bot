@@ -538,15 +538,37 @@ Inference (CPU)
 Live trading
 ```
 
-### 16.4 Recommendation cho Phase 1
+### 16.4 Decision: Kaggle Free → Colab Pro (fallback)
 
-→ **Bắt đầu với Option 1 (Colab Pro)**:
-- Setup Colab notebook trong Phase 5 (RL training)
-- Sync code qua GitHub
-- Sync data qua Google Drive
-- Export model qua Drive về VPS
+**Phase 1 — Bắt đầu với Kaggle Notebooks (FREE):**
+- 30h GPU/tuần (P100/T4) — đủ cho training cycle
+- $0 cost trong giai đoạn dev/test
+- Workflow: code trên GitHub, dataset upload Kaggle Datasets, train → download model
 
-Khi system stable + retraining tự động → có thể upgrade lên Option 2 với scheduled jobs.
+**Upgrade Colab Pro ($10/tháng) khi:**
+- Cần > 30h GPU/tuần (vd: hyperparameter tuning)
+- Cần session > 9h liên tục
+- Cần persistent storage (Google Drive integration tốt hơn)
+
+**Vast.ai/RunPod ($0.20-0.40/h) chỉ dùng khi:**
+- Setup automated retraining pipeline (Phase 9+)
+- Cần GPU mạnh hơn (RTX 4090) cho ensemble training
+
+### 16.5 Training Pipeline (Kaggle workflow)
+
+```
+Local Dev / VPS                  Kaggle Notebook
+────────────────                 ─────────────────
+1. Develop & test code  ──────► GitHub repo
+2. Export training data ──────► Kaggle Dataset (private)
+                                3. Clone repo + load dataset
+                                4. Train LSTM (~3-4h GPU)
+                                5. Train PPO (~4-6h GPU)
+                                6. Save model.pt + ppo.zip
+                        ◄────── 7. Download as Kaggle Output
+8. Validate locally
+9. Deploy to VPS
+```
 
 ---
 

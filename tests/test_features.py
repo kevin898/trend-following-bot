@@ -152,3 +152,63 @@ def test_output_length_matches_m15(m15, h1, h4):
     engine = FeatureEngine()
     feats = engine.compute(m15, h1, h4)
     assert len(feats) == len(m15)
+
+
+# -- Volatility tests ---------------------------------------------------------
+
+def test_atr_norm_positive(m15, h1, h4):
+    engine = FeatureEngine()
+    feats = engine.compute(m15, h1, h4)
+    valid = feats["atr_14_norm"].dropna()
+    assert (valid > 0).all()
+
+
+def test_atr_ratio_positive(m15, h1, h4):
+    engine = FeatureEngine()
+    feats = engine.compute(m15, h1, h4)
+    valid = feats["atr_ratio"].dropna()
+    assert (valid > 0).all()
+
+
+def test_bb_pct_is_finite(m15, h1, h4):
+    engine = FeatureEngine()
+    feats = engine.compute(m15, h1, h4)
+    valid = feats["bb_pct"].dropna()
+    assert np.isfinite(valid.values).all()
+
+
+def test_chaikin_vol_is_finite(m15, h1, h4):
+    engine = FeatureEngine()
+    feats = engine.compute(m15, h1, h4)
+    valid = feats["chaikin_vol"].dropna()
+    assert np.isfinite(valid.values).all()
+
+
+# -- Momentum tests -----------------------------------------------------------
+
+def test_rsi_between_0_and_1(m15, h1, h4):
+    engine = FeatureEngine()
+    feats = engine.compute(m15, h1, h4)
+    valid = feats["rsi_14"].dropna()
+    assert (valid >= 0).all() and (valid <= 1).all()
+
+
+def test_stoch_k_between_0_and_1(m15, h1, h4):
+    engine = FeatureEngine()
+    feats = engine.compute(m15, h1, h4)
+    valid = feats["stoch_k"].dropna()
+    assert (valid >= 0).all() and (valid <= 1).all()
+
+
+def test_willr_between_0_and_1(m15, h1, h4):
+    engine = FeatureEngine()
+    feats = engine.compute(m15, h1, h4)
+    valid = feats["willr_14"].dropna()
+    assert (valid >= 0).all() and (valid <= 1).all()
+
+
+def test_macd_cross_is_plus_or_minus_one(m15, h1, h4):
+    engine = FeatureEngine()
+    feats = engine.compute(m15, h1, h4)
+    valid = feats["macd_cross"].dropna()
+    assert set(valid.unique()).issubset({-1.0, 0.0, 1.0})

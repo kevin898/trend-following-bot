@@ -134,32 +134,81 @@ class FeatureEngine:
             "ema50_slope": (ema50 - ema50.shift(5)) / ema50.shift(5),
         }, index=df.index)
 
-    # -- Volatility (6) -- placeholder, implemented in Task 3 -----------------
+    # -- Volatility (6) -------------------------------------------------------
 
     def _volatility(self, df: pd.DataFrame) -> pd.DataFrame:
-        n = len(df)
+        """6 volatility features."""
+        c = df["close"]
+        h = df["high"]
+        lw = df["low"]
+        hl = h - lw
+
+        atr = ta.atr(h, lw, c, length=14)
+        atr_norm = atr / c
+        atr_ratio = atr / atr.rolling(20, min_periods=1).mean()
+
+        bb = ta.bbands(c, length=20, std=2)
+        # pandas_ta bbands columns: BBL, BBM, BBU, BBB (bandwidth), BBP (percent B)
+        bb_pct = bb.filter(like="BBP").iloc[:, 0]
+        bb_width = bb.filter(like="BBB").iloc[:, 0]
+
+        kama = ta.kama(c, length=10)
+        kama_dist = (c - kama) / c
+
+        # Chaikin Volatility: 10-period EMA of (High-Low), then 10-period ROC
+        hl_ema = hl.ewm(span=10, adjust=False).mean()
+        chaikin_vol = hl_ema.pct_change(10)
+
         return pd.DataFrame({
-            "atr_14_norm": np.full(n, np.nan),
-            "atr_ratio": np.full(n, np.nan),
-            "bb_pct": np.full(n, np.nan),
-            "bb_width": np.full(n, np.nan),
-            "kama_dist": np.full(n, np.nan),
-            "chaikin_vol": np.full(n, np.nan),
+            "atr_14_norm": atr_norm,
+            "atr_ratio": atr_ratio,
+            "bb_pct": bb_pct,
+            "bb_width": bb_width,
+            "kama_dist": kama_dist,
+            "chaikin_vol": chaikin_vol,
         }, index=df.index)
 
-    # -- Momentum (8) -- placeholder, implemented in Task 3 -------------------
+    # -- Momentum (8) ---------------------------------------------------------
 
     def _momentum(self, df: pd.DataFrame) -> pd.DataFrame:
-        n = len(df)
+        """8 momentum features."""
+        c = df["close"]
+        h = df["high"]
+        lw = df["low"]
+
+        rsi = ta.rsi(c, length=14) / 100.0
+
+        macd_df = ta.macd(c)
+        # pandas_ta macd columns: MACD_12_26_9, MACDh_12_26_9, MACDs_12_26_9
+        macd_line = macd_df.filter(like="MACD_").iloc[:, 0]
+        macd_hist_raw = macd_df.filter(like="MACDh").iloc[:, 0]
+        macd_signal = macd_df.filter(like="MACDs").iloc[:, 0]
+        atr = ta.atr(h, lw, c, length=14)
+        macd_hist_norm = macd_hist_raw / (atr + 1e-8)
+        macd_cross = np.sign(macd_line - macd_signal)
+
+        cci = ta.cci(h, lw, c, length=20) / 100.0
+
+        stoch_df = ta.stoch(h, lw, c)
+        # pandas_ta stoch columns: STOCHk_14_3_3, STOCHd_14_3_3
+        stoch_k = stoch_df.filter(like="STOCHk").iloc[:, 0] / 100.0
+        stoch_d = stoch_df.filter(like="STOCHd").iloc[:, 0] / 100.0
+
+        # Williams %R: returns [-100, 0]; convert to [0, 1]
+        willr_raw = ta.willr(h, lw, c, length=14)
+        willr = (willr_raw + 100.0) / 100.0
+
+        roc = ta.roc(c, length=10) / 100.0
+
         return pd.DataFrame({
-            "rsi_14": np.full(n, np.nan),
-            "macd_hist": np.full(n, np.nan),
-            "macd_cross": np.full(n, np.nan),
-            "cci_20": np.full(n, np.nan),
-            "stoch_k": np.full(n, np.nan),
-            "stoch_d": np.full(n, np.nan),
-            "willr_14": np.full(n, np.nan),
-            "roc_10": np.full(n, np.nan),
+            "rsi_14": rsi,
+            "macd_hist": macd_hist_norm,
+            "macd_cross": macd_cross,
+            "cci_20": cci,
+            "stoch_k": stoch_k,
+            "stoch_d": stoch_d,
+            "willr_14": willr,
+            "roc_10": roc,
         }, index=df.index)
 
     # -- Multi-timeframe (6) -- placeholder, implemented in Task 4 ------------

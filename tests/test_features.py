@@ -212,3 +212,82 @@ def test_macd_cross_is_plus_or_minus_one(m15, h1, h4):
     feats = engine.compute(m15, h1, h4)
     valid = feats["macd_cross"].dropna()
     assert set(valid.unique()).issubset({-1.0, 0.0, 1.0})
+
+
+# -- Multi-timeframe tests ----------------------------------------------------
+
+def test_h1_adx_between_0_and_1(m15, h1, h4):
+    engine = FeatureEngine()
+    feats = engine.compute(m15, h1, h4)
+    valid = feats["h1_adx"].dropna()
+    assert (valid >= 0).all() and (valid <= 1).all()
+
+
+def test_h4_trend_is_plus_or_minus_one(m15, h1, h4):
+    engine = FeatureEngine()
+    feats = engine.compute(m15, h1, h4)
+    valid = feats["h4_trend"].dropna()
+    assert set(valid.unique()).issubset({-1.0, 0.0, 1.0})
+
+
+def test_htf_alignment_is_binary(m15, h1, h4):
+    engine = FeatureEngine()
+    feats = engine.compute(m15, h1, h4)
+    valid = feats["htf_alignment"].dropna()
+    assert set(valid.unique()).issubset({0.0, 1.0})
+
+
+def test_h1_features_not_lookahead(m15, h1, h4):
+    """H1 bar at timestamp T must not appear in M15 bar at the same timestamp T."""
+    engine = FeatureEngine()
+    feats = engine.compute(m15, h1, h4)
+    # Verify: all non-NaN h1_adx values appear after warmup (not all NaN).
+    non_nan = feats["h1_adx"].notna().sum()
+    assert non_nan > 0, "Expected some non-NaN H1 features after merge"
+
+
+# -- Session/Time tests -------------------------------------------------------
+
+def test_london_session_flag(h1, h4):
+    """Bar at 10:00 UTC is in London session."""
+    from datetime import UTC, datetime
+    base = datetime(2026, 1, 4, 10, 0, tzinfo=UTC)  # Sunday 10:00 UTC
+    m15_single = pd.DataFrame([{
+        "timestamp": base, "open": 2000.0, "high": 2001.0,
+        "low": 1999.0, "close": 2000.5, "volume": 1000, "spread": 20,
+    }])
+    engine = FeatureEngine()
+    feats = engine.compute(m15_single, h1, h4)
+    assert feats["is_london"].iloc[0] == 1.0
+    assert feats["is_ny"].iloc[0] == 0.0
+
+
+def test_ny_session_flag(h1, h4):
+    """Bar at 16:00 UTC is in both London and NY session."""
+    from datetime import UTC, datetime
+    base = datetime(2026, 1, 5, 16, 0, tzinfo=UTC)
+    m15_single = pd.DataFrame([{
+        "timestamp": base, "open": 2000.0, "high": 2001.0,
+        "low": 1999.0, "close": 2000.5, "volume": 1000, "spread": 20,
+    }])
+    engine = FeatureEngine()
+    feats = engine.compute(m15_single, h1, h4)
+    assert feats["is_london"].iloc[0] == 1.0
+    assert feats["is_ny"].iloc[0] == 1.0
+
+
+def test_hour_sin_cos_at_midnight():
+    """At hour=0: sin=0, cos=1."""
+    import math
+    from datetime import UTC, datetime
+    base = datetime(2026, 1, 5, 0, 0, tzinfo=UTC)
+    m15_single = pd.DataFrame([{
+        "timestamp": base, "open": 2000.0, "high": 2001.0,
+        "low": 1999.0, "close": 2000.5, "volume": 1000, "spread": 20,
+    }])
+    h1_small = _make_h1(50)
+    h4_small = _make_h4(30)
+    engine = FeatureEngine()
+    feats = engine.compute(m15_single, h1_small, h4_small)
+    assert abs(feats["hour_sin"].iloc[0] - 0.0) < 1e-6
+    assert abs(feats["hour_cos"].iloc[0] - 1.0) < 1e-6

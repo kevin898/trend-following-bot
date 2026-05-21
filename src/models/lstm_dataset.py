@@ -14,7 +14,6 @@ from __future__ import annotations
 import json
 import pickle
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -72,7 +71,7 @@ def load_split_datasets(
     split_info_path: str | Path,
     scaler_path: str | Path | None = None,
     seq_len: int = SEQ_LEN,
-) -> tuple[LSTMWindowDataset, LSTMWindowDataset, LSTMWindowDataset, Any]:
+) -> tuple[LSTMWindowDataset, LSTMWindowDataset, LSTMWindowDataset, RobustScaler]:
     """Load feature Parquet, fit scaler on train split, return three datasets.
 
     Args:
@@ -91,6 +90,13 @@ def load_split_datasets(
     feature_cols: list[str] = split_info["feature_cols"]  # 48 names
     train_end: int = split_info["train_end_idx"]
     val_end: int = split_info["val_end_idx"]
+
+    n_rows = len(df)
+    if not (0 < train_end < val_end <= n_rows):
+        raise ValueError(
+            f"Invalid split boundaries: train_end={train_end}, val_end={val_end}, "
+            f"n_rows={n_rows}. Expected 0 < train_end < val_end <= n_rows."
+        )
 
     raw = df[feature_cols].values.astype(np.float32)
     labels = df["label"].values  # float64, NaN at tail

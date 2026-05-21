@@ -44,10 +44,11 @@ def test_dataset_length_accounts_for_seq_len():
 def test_nan_labels_excluded():
     feats = _make_feature_array(100, 48)
     labels = np.zeros(100)
-    labels[-6:] = np.nan
+    labels[-6:] = np.nan  # NaN at indices 94-99
     ds = LSTMWindowDataset(feats, labels, seq_len=60)
-    # Last valid window: i=33 (label at row 92, i+59=92, not NaN)
-    # Windows i=34..40 have labels at rows 93..99 -- some are NaN
+    # Windows i=0..40 possible; label at i+59 is NaN for i=35..40 (rows 94-99)
+    # Valid windows: i=0..34 = 35 windows
+    assert len(ds) == 35
     for idx in range(len(ds)):
         _, y = ds[idx]
         assert not torch.isnan(y.float()), f"NaN label found at dataset idx {idx}"

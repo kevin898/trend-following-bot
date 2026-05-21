@@ -36,3 +36,8 @@ pytest
 
 See [docs/superpowers/specs/](docs/superpowers/specs/) for design.
 See [docs/superpowers/plans/](docs/superpowers/plans/) for implementation plans.
+
+## Phase Status
+
+- ✅ Phase 1: Skeleton + MT5 collector (tagged: `phase1-complete`)
+- 🚧 Phase 2: Feature engineering + HMM regime (next)

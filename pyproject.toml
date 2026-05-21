@@ -43,3 +43,6 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM"]
+# N813: MetaTrader5 is the package name (PascalCase) but `mt5` is the universal alias
+# N806: SessionLocal is SQLAlchemy convention for session factory
+ignore = ["N813", "N806"]

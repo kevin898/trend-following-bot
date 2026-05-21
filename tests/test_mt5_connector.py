@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from src.data.mt5_connector import MT5Connector, MT5ConnectionError
+from src.data.mt5_connector import MT5ConnectionError, MT5Connector
 
 
 @pytest.fixture

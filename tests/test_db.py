@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from src.utils.db import Bar, create_engine_and_schema, session_scope
 
@@ -53,7 +54,6 @@ def test_duplicate_bar_raises(tmp_path: Path) -> None:
         session.add(Bar(symbol="XAUUSD", timeframe="M15", timestamp=ts,
                         open=1, high=1, low=1, close=1, volume=1, spread=1))
 
-    with pytest.raises(Exception):  # IntegrityError
-        with session_scope(engine) as session:
-            session.add(Bar(symbol="XAUUSD", timeframe="M15", timestamp=ts,
-                            open=2, high=2, low=2, close=2, volume=2, spread=2))
+    with pytest.raises(IntegrityError), session_scope(engine) as session:
+        session.add(Bar(symbol="XAUUSD", timeframe="M15", timestamp=ts,
+                        open=2, high=2, low=2, close=2, volume=2, spread=2))

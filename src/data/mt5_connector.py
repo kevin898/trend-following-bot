@@ -56,7 +56,10 @@ class MT5Connector:
         self._connected = True
         try:
             info = self._mt5.account_info()
-            log.info(f"MT5 connected: account={info.login} server={info.server} balance={info.balance}")
+            log.info(
+                f"MT5 connected: account={info.login} server={info.server} "
+                f"balance={info.balance}"
+            )
         except Exception:
             log.warning("connected but account_info unavailable")
 

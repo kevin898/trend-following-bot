@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -14,7 +14,7 @@ from src.utils.logging import get_logger
 log = get_logger(__name__)
 
 
-class Timeframe(str, Enum):
+class Timeframe(StrEnum):
     M5 = "M5"
     M15 = "M15"
     H1 = "H1"

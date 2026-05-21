@@ -4,8 +4,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
-from src.config import Settings, load_settings
+from src.config import load_settings
 
 
 def test_load_settings_from_yaml(tmp_path: Path, mock_mt5_env: None) -> None:
@@ -50,7 +51,9 @@ logging:
     assert settings.mt5.password == "fake_password"
 
 
-def test_settings_missing_mt5_credentials_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_settings_missing_mt5_credentials_raises(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.delenv("MT5_LOGIN", raising=False)
     monkeypatch.delenv("MT5_PASSWORD", raising=False)
     monkeypatch.delenv("MT5_SERVER", raising=False)
@@ -58,5 +61,5 @@ def test_settings_missing_mt5_credentials_raises(tmp_path: Path, monkeypatch: py
     yaml_path = tmp_path / "settings.yaml"
     yaml_path.write_text("project:\n  name: x\n  version: 0\n")
 
-    with pytest.raises(Exception):  # ValidationError or similar
+    with pytest.raises(ValidationError):
         load_settings(yaml_path=yaml_path)

@@ -50,6 +50,8 @@ class MT5Collector:
         }
         return mapping[tf]
 
+    _CHUNK_DAYS: int = 365  # MT5 API has a per-call bar limit; chunk by year to stay safe
+
     def fetch_bars(
         self,
         symbol: str,
@@ -57,7 +59,57 @@ class MT5Collector:
         date_from: datetime,
         date_to: datetime,
     ) -> pd.DataFrame:
-        """Fetch bars in [date_from, date_to). Returns DataFrame with columns _OUTPUT_COLUMNS."""
+        """Fetch bars in [date_from, date_to). Returns DataFrame with columns _OUTPUT_COLUMNS.
+
+        Automatically chunks large date ranges to stay within MT5 per-call limits.
+        """
+        self._mt5.symbol_select(symbol, True)
+
+        total_days = (date_to - date_from).days
+        if total_days > self._CHUNK_DAYS:
+            return self._fetch_chunked(symbol, timeframe, date_from, date_to)
+
+        return self._fetch_range(symbol, timeframe, date_from, date_to)
+
+    def _fetch_chunked(
+        self,
+        symbol: str,
+        timeframe: Timeframe,
+        date_from: datetime,
+        date_to: datetime,
+    ) -> pd.DataFrame:
+        """Split date range into yearly chunks and concatenate."""
+        from datetime import timedelta
+
+        chunks: list[pd.DataFrame] = []
+        chunk_start = date_from
+        while chunk_start < date_to:
+            chunk_end = min(chunk_start + timedelta(days=self._CHUNK_DAYS), date_to)
+            chunk_df = self._fetch_range(symbol, timeframe, chunk_start, chunk_end)
+            if not chunk_df.empty:
+                chunks.append(chunk_df)
+            chunk_start = chunk_end
+
+        if not chunks:
+            log.warning(f"no bars returned for {symbol} {timeframe} {date_from}..{date_to}")
+            return pd.DataFrame(columns=_OUTPUT_COLUMNS)
+
+        df = (
+            pd.concat(chunks, ignore_index=True)
+            .drop_duplicates("timestamp")
+            .sort_values("timestamp")
+        )
+        log.info(f"fetched {len(df)} bars total (chunked)")
+        return df
+
+    def _fetch_range(
+        self,
+        symbol: str,
+        timeframe: Timeframe,
+        date_from: datetime,
+        date_to: datetime,
+    ) -> pd.DataFrame:
+        """Single copy_rates_range call — no chunking."""
         tf_const = self._timeframe_const(timeframe)
         log.info(f"fetch_bars symbol={symbol} tf={timeframe} from={date_from} to={date_to}")
 

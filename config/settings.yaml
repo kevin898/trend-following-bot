@@ -10,9 +10,9 @@ paths:
   logs: logs
 
 trading:
-  primary_symbol: XAUUSD
+  primary_symbol: XAUUSDm
   symbols:
-    - XAUUSD
+    - XAUUSDm
   timeframes:
     - M15  # primary
     - H1   # multi-tf context

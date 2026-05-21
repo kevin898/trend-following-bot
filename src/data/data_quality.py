@@ -32,6 +32,9 @@ class DataQualityPipeline:
     def clean(self, df: pd.DataFrame) -> tuple[pd.DataFrame, QualityReport]:
         """Return (cleaned_df, report). Input must have OHLCV + timestamp columns."""
         report = QualityReport(rows_before=len(df))
+        if df.empty:
+            report.rows_after = 0
+            return df.copy(), report
         df = df.copy().sort_values("timestamp").reset_index(drop=True)
 
         # 1. Remove duplicate timestamps

@@ -58,8 +58,8 @@ def test_clean_removes_spike_candles():
     df.loc[20, "low"] = df.loc[20, "close"] - 5000.0
     pipeline = DataQualityPipeline()
     cleaned, report = pipeline.clean(df)
-    assert report.spikes_flagged >= 1
-    assert len(cleaned) < len(df)
+    assert report.spikes_flagged == 1
+    assert len(cleaned) == len(df) - 1
 
 
 def test_clean_preserves_clean_data():

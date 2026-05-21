@@ -67,7 +67,7 @@ def cli(
     """Train LSTM signal model and save to model registry."""
     setup_logging()
     device = torch.device("cpu")
-    log.info("Device: %s | dry_run=%s", device, dry_run)
+    log.info(f"Device: {device} | dry_run={dry_run}")
 
     # 1. Load datasets + fit scaler
     log.info("Loading datasets...")
@@ -86,17 +86,14 @@ def cli(
         patience = 2
         log.info("DRY RUN: using 500 train / 200 val samples, 2 epochs")
 
-    log.info("Train: %d | Val: %d | Test: %d", len(train_ds), len(val_ds), len(test_ds))
+    log.info(f"Train: {len(train_ds)} | Val: {len(val_ds)} | Test: {len(test_ds)}")
 
     # 2. Build model
     model = LSTMSignalModel(
         input_size=48, hidden1=hidden1, hidden2=hidden2, dense_units=dense
     )
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    log.info(
-        "Model: LSTM(%d)-LSTM(%d)-Dense(%d)-3 | params=%d",
-        hidden1, hidden2, dense, n_params,
-    )
+    log.info(f"Model: LSTM({hidden1})-LSTM({hidden2})-Dense({dense})-3 | params={n_params}")
 
     # 3. Train
     config = TrainConfig(
@@ -112,10 +109,7 @@ def cli(
 
     best_val_loss = min(history["val_loss"])
     best_val_acc = max(history["val_acc"])
-    log.info(
-        "Training done. best_val_loss=%.4f best_val_acc=%.4f",
-        best_val_loss, best_val_acc,
-    )
+    log.info(f"Training done. best_val_loss={best_val_loss:.4f} best_val_acc={best_val_acc:.4f}")
 
     # 4. Evaluate on val + test
     log.info("Evaluating on validation set...")
@@ -153,22 +147,17 @@ def cli(
     if champ_dir and champ_dir.exists():
         champ_meta = json.loads((champ_dir / "metadata.json").read_text())
         champ_f1 = champ_meta.get("metrics", {}).get("val_f1_macro", 0.0)
-        if val_metrics["f1_macro"] > champ_f1:
-            log.info(
-                "New champion: f1_macro %.4f > current %.4f",
-                val_metrics["f1_macro"], champ_f1,
-            )
+        new_f1 = val_metrics["f1_macro"]
+        if new_f1 > champ_f1:
+            log.info(f"New champion: f1_macro {new_f1:.4f} > current {champ_f1:.4f}")
         else:
-            log.info(
-                "Not promoting: f1_macro %.4f <= current %.4f",
-                val_metrics["f1_macro"], champ_f1,
-            )
+            log.info(f"Not promoting: f1_macro {new_f1:.4f} <= current {champ_f1:.4f}")
             should_promote = False
 
     if should_promote:
         registry.promote_champion(version_dir)
 
-    log.info("Done. Model saved to %s", version_dir)
+    log.info(f"Done. Model saved to {version_dir}")
 
 
 def _print_summary(val_metrics: dict, test_metrics: dict, epochs: int) -> None:
@@ -176,24 +165,20 @@ def _print_summary(val_metrics: dict, test_metrics: dict, epochs: int) -> None:
     log.info("=" * 60)
     log.info("TRAINING SUMMARY")
     log.info("=" * 60)
-    log.info("Epochs trained:       %d", epochs)
-    log.info("Val  accuracy:        %.4f", val_metrics["accuracy"])
-    log.info("Val  F1 macro:        %.4f", val_metrics["f1_macro"])
-    log.info(
-        "Val  F1 (F/U/D):      %.3f / %.3f / %.3f",
-        val_metrics["f1_flat"], val_metrics["f1_up"], val_metrics["f1_down"],
-    )
+    log.info(f"Epochs trained:       {epochs}")
+    log.info(f"Val  accuracy:        {val_metrics['accuracy']:.4f}")
+    log.info(f"Val  F1 macro:        {val_metrics['f1_macro']:.4f}")
+    vf, vu, vd = val_metrics["f1_flat"], val_metrics["f1_up"], val_metrics["f1_down"]
+    log.info(f"Val  F1 (F/U/D):      {vf:.3f} / {vu:.3f} / {vd:.3f}")
     log.info("-" * 60)
-    log.info("Test accuracy:        %.4f", test_metrics["accuracy"])
-    log.info("Test F1 macro:        %.4f", test_metrics["f1_macro"])
-    log.info(
-        "Test F1 (F/U/D):      %.3f / %.3f / %.3f",
-        test_metrics["f1_flat"], test_metrics["f1_up"], test_metrics["f1_down"],
-    )
+    log.info(f"Test accuracy:        {test_metrics['accuracy']:.4f}")
+    log.info(f"Test F1 macro:        {test_metrics['f1_macro']:.4f}")
+    tf, tu, td = test_metrics["f1_flat"], test_metrics["f1_up"], test_metrics["f1_down"]
+    log.info(f"Test F1 (F/U/D):      {tf:.3f} / {tu:.3f} / {td:.3f}")
     log.info("=" * 60)
     log.info("Confusion matrix (val) rows=true, cols=pred [FLAT UP DOWN]:")
     for row in val_metrics["confusion_matrix"]:
-        log.info("  %s", row)
+        log.info(f"  {row}")
     log.info("=" * 60)
 
 

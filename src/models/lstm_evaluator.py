@@ -72,13 +72,11 @@ def evaluate_model(
         "classification_report": report,
     }
 
+    n = metrics["n_samples"]
+    acc = metrics["accuracy"]
+    f1m = metrics["f1_macro"]
+    ff, fu, fd = metrics["f1_flat"], metrics["f1_up"], metrics["f1_down"]
     log.info(
-        "Eval: n=%d | acc=%.4f | f1_macro=%.4f | f1(F/U/D)=%.3f/%.3f/%.3f",
-        metrics["n_samples"],
-        metrics["accuracy"],
-        metrics["f1_macro"],
-        metrics["f1_flat"],
-        metrics["f1_up"],
-        metrics["f1_down"],
+        f"Eval: n={n} | acc={acc:.4f} | f1_macro={f1m:.4f} | f1(F/U/D)={ff:.3f}/{fu:.3f}/{fd:.3f}"
     )
     return metrics

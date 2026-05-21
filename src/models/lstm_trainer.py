@@ -146,12 +146,10 @@ class LSTMTrainer:
             self.history["val_acc"].append(val_acc)
 
             log.info(
-                "Epoch %3d/%d | train_loss=%.4f | val_loss=%.4f | val_acc=%.4f",
-                epoch,
-                self.config.max_epochs,
-                train_loss,
-                val_loss,
-                val_acc,
+                f"Epoch {epoch:3d}/{self.config.max_epochs}"
+                f" | train_loss={train_loss:.4f}"
+                f" | val_loss={val_loss:.4f}"
+                f" | val_acc={val_acc:.4f}"
             )
 
             if val_loss < best_val_loss - 1e-6:
@@ -163,10 +161,8 @@ class LSTMTrainer:
                 no_improve += 1
                 if no_improve >= self.config.patience:
                     log.info(
-                        "Early stopping at epoch %d (best=%d, val_loss=%.4f)",
-                        epoch,
-                        best_epoch,
-                        best_val_loss,
+                        f"Early stopping at epoch {epoch}"
+                        f" (best={best_epoch}, val_loss={best_val_loss:.4f})"
                     )
                     break
 
@@ -174,9 +170,5 @@ class LSTMTrainer:
         self.model.load_state_dict(
             torch.load(ckpt_path, weights_only=True, map_location=self.device)
         )
-        log.info(
-            "Training complete. Best val_loss=%.4f at epoch %d",
-            best_val_loss,
-            best_epoch,
-        )
+        log.info(f"Training complete. Best val_loss={best_val_loss:.4f} at epoch {best_epoch}")
         return self.history

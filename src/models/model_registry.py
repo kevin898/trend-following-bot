@@ -81,7 +81,7 @@ class ModelRegistry:
             metadata.update(extra_metadata)
 
         (version_dir / "metadata.json").write_text(json.dumps(metadata, indent=2))
-        log.info("Model saved to %s", version_dir)
+        log.info(f"Model saved to {version_dir}")
         return version_dir
 
     def load(
@@ -111,7 +111,7 @@ class ModelRegistry:
         with open(version_dir / "scaler.pkl", "rb") as f:  # noqa: S301
             scaler = pickle.load(f)  # noqa: S301
 
-        log.info("Model loaded from %s", version_dir)
+        log.info(f"Model loaded from {version_dir}")
         return model, scaler, metadata
 
     def promote_champion(self, version_dir: str | Path) -> None:
@@ -120,7 +120,7 @@ class ModelRegistry:
         self._champion_file.write_text(
             json.dumps({"version_dir": str(version_dir)}, indent=2)
         )
-        log.info("Champion promoted: %s", version_dir.name)
+        log.info(f"Champion promoted: {version_dir.name}")
 
     def get_champion_dir(self) -> Path | None:
         """Return the champion version directory, or None if no champion set."""

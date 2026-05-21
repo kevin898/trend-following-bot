@@ -4,7 +4,7 @@ Usage:
     python scripts/build_features.py --symbol XAUUSDm --years 4
 
 Output:
-    data/processed/XAUUSDm_features.parquet   -- timestamp + 46 features + label
+    data/processed/XAUUSDm_features.parquet   -- timestamp + 42 + 4 regime + 2 account + label (50 cols)
     data/models/hmm_regime.pkl                -- fitted HMM model
     data/processed/split_info.json            -- train/val/test boundaries
 """

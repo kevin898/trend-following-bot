@@ -75,9 +75,138 @@ Xây dựng hệ thống trading tự động kết hợp Deep Learning (LSTM) v
 ## 3. Data Pipeline & Feature Engineering
 
 ### 3.1 Data Sources
-- **Primary**: MT5 history export (5 năm M15 + H1 + H4 XAU/USD)
-- **Tick data**: cho slippage modeling trong backtest
-- **News calendar**: Forex Factory API (cho news blackout filter)
+
+> **Nguyên tắc AI thực chiến**: garbage-in → garbage-out. Model chỉ tốt bằng data dùng để train. Ưu tiên: depth (nhiều năm) > breadth (nhiều symbols), clean > raw, broker-neutral > single-broker.
+
+#### A. OHLCV chính (bắt buộc)
+
+| Nguồn | Loại | Coverage | Chất lượng | Chi phí | Ưu tiên |
+|-------|------|----------|-----------|---------|---------|
+| **MT5/Exness (đã có)** | M15/H1/H4 OHLCV | 4 năm (2022–now) | Cao (ECN) | Free | ⭐ Dùng ngay |
+| **Dukascopy** | Tick → resample bất kỳ TF | 2003–now (~23 năm) | Rất cao (Swiss ECN bank) | Free | ⭐ Download ngay |
+| **HistData.com** | M1 OHLCV | 2010–now | Cao | Free | Backup/validation |
+| **FirstRate Data** | 1-min OHLCV | 25+ năm | Rất cao, clean | **$99 one-time** | Upgrade khi phase 3+ |
+
+**Lý do ưu tiên Dukascopy (free):**
+- Dukascopy là Swiss ECN bank, pricing institution-grade
+- Tick data → tự resample về M5/M15/H1/H4 → full control
+- 23 năm XAUUSD bao gồm: 2008 crisis, 2011 gold peak, 2020 COVID, 2022 USD surge
+- Download tại: https://www.dukascopy.com/swiss/english/marketwatch/historical/
+- Python client: `pip install duka` (unofficial wrapper)
+
+**Lý do dùng FirstRate Data ($99 one-time) khi Phase 3:**
+- 25 năm 1-min OHLCV + spread = ~2M rows sạch
+- One-time payment (không subscription) → ROI ngay tháng đầu live
+- Quan trọng cho walk-forward backtest nghiêm túc (cần ít nhất 10 năm)
+
+**Download pipeline tổng hợp:**
+```python
+# Thứ tự ưu tiên merge:
+# 1. Dukascopy tick → resample M15 (2003–now)          ← nền tảng
+# 2. Exness MT5 data (2022–now)                        ← cross-validate
+# 3. Nếu độ lệch bid/ask < 3 pips → merge, else flag  ← quality gate
+```
+
+#### B. Macro Correlation Features (bắt buộc, tất cả FREE)
+
+Gold là asset đặc biệt — phụ thuộc nặng vào macro. Bỏ qua macro = model mù 30% signals.
+
+| Symbol | Nguồn | Ý nghĩa | Python |
+|--------|-------|---------|--------|
+| `DX-Y.NYB` | Yahoo Finance | USD Index — tương quan âm với gold mạnh nhất | `yfinance` |
+| `^TNX` | Yahoo Finance | US 10Y Yield — gold = anti-yield asset | `yfinance` |
+| `^VIX` | Yahoo Finance | Fear index — risk-off → gold tăng | `yfinance` |
+| `GLD` | Yahoo Finance | Gold ETF volume — institutional flow proxy | `yfinance` |
+| `GC=F` | Yahoo Finance | Gold Futures (COMEX) — price discovery thực sự | `yfinance` |
+| `GOLDAMGBD228NLBM` | FRED | London AM Fix — daily reference price | `fredapi` |
+
+```python
+# Cài đặt:
+pip install yfinance fredapi
+
+# Fetch macro features (daily → forward fill vào M15):
+import yfinance as yf
+dxy = yf.download("DX-Y.NYB", start="2003-01-01", interval="1d")
+vix = yf.download("^VIX", start="2003-01-01", interval="1d")
+tny = yf.download("^TNX", start="2003-01-01", interval="1d")
+# → merge vào feature pipeline bằng date key (forward-fill trong ngày)
+```
+
+#### C. Sentiment & Positioning (free, powerful)
+
+| Nguồn | Frequency | Cách dùng |
+|-------|-----------|-----------|
+| **CFTC COT Reports** | Weekly (mỗi thứ 6) | Net non-commercial positions gold futures → trend exhaustion signal |
+| **World Gold Council** | Monthly | Central bank demand → macro regime |
+
+```python
+# COT data via pandas_datareader hoặc download CSV từ cftc.gov:
+# https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm
+# Column cần: "GOLD - COMMODITY EXCHANGE INC."
+# Feature: net_position = longs - shorts (normalize bằng open interest)
+# Signal: net_position đạt extreme → potential reversal / confirmation
+```
+
+#### D. News Calendar (free)
+
+| Nguồn | Dùng để |
+|-------|---------|
+| **ForexFactory Calendar** | News blackout filter (±15 min NFP/FOMC/CPI/Fed Speak) |
+| **Myfxbook Economic Calendar API** | Backup |
+
+```python
+# ForexFactory không có official API → dùng thư viện cộng đồng:
+pip install ff-calendar-scraper
+# Hoặc download CSV weekly và cache local
+# Chỉ cần: timestamp, impact (High/Medium/Low), event_name
+```
+
+#### E. Phân loại theo Priority & Phase
+
+```
+Phase 2 (NOW — free):
+  ✅ MT5/Exness M15/H1/H4 (4 năm, đã có)
+  ✅ Dukascopy tick data → M15 (23 năm) — DOWNLOAD NGAY
+  ✅ yfinance: DXY, VIX, 10Y yield (macro features)
+  ✅ CFTC COT weekly (sentiment)
+  ✅ ForexFactory calendar (news filter)
+
+Phase 3 (khi cần backtest nghiêm túc):
+  💳 FirstRate Data $99 — 25yr 1-min OHLCV + spread
+     → Justify: 1 tháng live trading profitable = ROI ngay
+
+Phase 9+ (scale-up):
+  💳 Polygon.io $29/tháng — real-time + tất cả TF đồng bộ
+  💳 Vast.ai GPU $0.20-0.40/h — automated retraining
+```
+
+#### F. Data Quality Pipeline
+
+**Không thể skip bước này** — model sẽ học pattern từ dirty data và fail live.
+
+```python
+class DataQualityPipeline:
+    RULES = [
+        # 1. Duplicate timestamps → drop, log
+        # 2. OHLC consistency: high >= open/close >= low (nếu vi phạm → flag)
+        # 3. Spike detection: |candle_range| > 10 * ATR(14) → flag for review
+        # 4. Gap detection: time gap > 2 * timeframe_minutes → fill strategy:
+        #       < 4 bars: forward-fill open/close, zero volume
+        #       >= 4 bars: mark as MARKET_CLOSED (session gap)
+        # 5. Cross-validate vs secondary source (Dukascopy vs MT5):
+        #       close price deviation > 0.5% → flag broker-specific anomaly
+        # 6. Volume zero → replace with rolling median (MT5 tick vol proxy)
+        # 7. Spread outliers: spread > 5 * median_spread → cap at 5x
+    ]
+```
+
+**Validation checklist (run trước khi train bất kỳ model nào):**
+- [ ] Zero NaN trong training features
+- [ ] Chronological order verified (no time travel)
+- [ ] No future data leaked (data leakage test suite — xem §12)
+- [ ] Train/Val/Test splits không overlap
+- [ ] Scaler fit ONLY trên train set, apply lên val/test
+- [ ] Cross-validate closing prices Dukascopy vs MT5 — deviation < 0.3%
 
 ### 3.2 Data Collection Schema (MT5 → Python)
 

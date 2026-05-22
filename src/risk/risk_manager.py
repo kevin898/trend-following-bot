@@ -141,6 +141,7 @@ class RiskManager:
         else:
             self._consecutive_losses += 1
             if self._consecutive_losses >= MAX_CONSECUTIVE_LOSSES:
+                # Each loss beyond the threshold resets the 4h clock (intentional: late-session loss runs push the pause into the next session)
                 self._pause_until = now + timedelta(hours=CONSECUTIVE_LOSS_PAUSE_HOURS)
                 log.warning(
                     f"{MAX_CONSECUTIVE_LOSSES} consecutive losses: "
@@ -252,13 +253,16 @@ class RiskManager:
         if self._consecutive_losses >= MAX_CONSECUTIVE_LOSSES:
             risk *= 0.5
 
-        # Drawdown throttle: linear reduction from 2% DD to 5% DD
+        # Stepped drawdown throttle (spec: 1.0 if <2%, 0.7 if <3.5%, 0.5 if >=3.5%)
         if self._equity_peak > 0:
             dd = (self._equity_peak - equity) / self._equity_peak
-            if dd > 0.02:
-                # at 2% DD: throttle=1.0; at 5% DD: throttle=0.0
-                throttle = max(0.0, 1.0 - (dd - 0.02) / (MAX_DRAWDOWN_PCT - 0.02))
-                risk *= throttle
+            if dd < 0.02:
+                drawdown_throttle = 1.0
+            elif dd < 0.035:
+                drawdown_throttle = 0.7
+            else:
+                drawdown_throttle = 0.5
+            risk *= drawdown_throttle
 
         # Hard cap
         risk = min(risk, MAX_RISK_PCT)
@@ -290,8 +294,8 @@ class RiskManager:
                 self.mode = "PAPER"
                 return
 
-        # Condition 2: rolling 50-trade win rate < 40% (need >=20 samples)
-        if len(self._recent_outcomes) >= 20:
+        # Condition 2: rolling 50-trade win rate < 40% (need >=10 samples)
+        if len(self._recent_outcomes) >= 10:
             win_rate = sum(self._recent_outcomes) / len(self._recent_outcomes)
             if win_rate < CIRCUIT_BREAKER_WIN_RATE:
                 log.warning(

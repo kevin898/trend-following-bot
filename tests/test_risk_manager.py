@@ -160,3 +160,13 @@ def test_compute_lot_drawdown_throttle():
     lot_no_dd = rm.compute_lot(10_000.0, atr=15.0, lstm_confidence=0.5, regime="trending")
     lot_with_dd = rm.compute_lot(9_700.0, atr=15.0, lstm_confidence=0.5, regime="trending")
     assert lot_with_dd < lot_no_dd
+
+
+def test_circuit_breaker_win_rate():
+    """Rolling win rate < 40% after >=10 closed trades triggers PAPER mode."""
+    rm = _make_rm()
+    # 10 consecutive losses -> win rate = 0%
+    for _ in range(10):
+        rm.on_position_closed(1, False)
+    rm.update_equity(10_000.0)
+    assert rm.mode == "PAPER"

@@ -159,7 +159,8 @@ class TradingEnv(gym.Env):
         self,
         action: int,
     ) -> tuple[np.ndarray, float, bool, bool, dict]:
-        assert 0 <= action <= 5, f"Invalid action {action}"
+        if not (0 <= action <= 5):
+            raise ValueError(f"Invalid action {action}: must be in [0, 5]")
 
         reward = 0.0
         c = float(self._close[self._bar])
@@ -278,7 +279,7 @@ class TradingEnv(gym.Env):
     def _open_trade_action(
         self, direction: int, close_price: float, atr: float, lot_mult: float
     ) -> float:
-        """Open a new trade. Returns negative transaction_cost_pct as reward."""
+        """Open a new trade. Returns 0.0 (cost is fully realized at close via net_pnl_pct)."""
         lot = self._compute_lot_size(atr) * lot_mult
         lot = float(np.clip(round(lot, 2), self.min_lot, self.max_lot))
         entry_px = close_price + direction * self.slippage_pts

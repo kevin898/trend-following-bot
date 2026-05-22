@@ -84,7 +84,7 @@ class PPORegistry:
         version_dir = Path(version_dir)
         metadata = json.loads((version_dir / "metadata.json").read_text())
         # PPO.load() may warn about missing env -- harmless for inference
-        model = PPO.load(str(version_dir / "model.zip"), print_system_info=False)
+        model = PPO.load(str(version_dir / "model"), print_system_info=False)
         log.info(f"PPO model loaded from {version_dir}")
         return model, metadata
 
@@ -103,11 +103,21 @@ class PPORegistry:
         data = json.loads(self._champion_file.read_text())
         return Path(data["version_dir"])
 
+    def list_versions(self) -> list[dict]:
+        """List all saved PPO versions with their metadata, sorted by directory name."""
+        versions = []
+        for d in sorted(self.registry_dir.iterdir()):
+            meta_file = d / "metadata.json"
+            if d.is_dir() and meta_file.exists():
+                versions.append(json.loads(meta_file.read_text()))
+        return versions
+
     def load_champion(self) -> tuple[PPO, dict]:
         """Load the current PPO champion model.
 
         Raises:
-            RuntimeError: if no champion has been promoted yet.
+            RuntimeError: if no champion has been promoted yet (champion.json missing).
+            FileNotFoundError: if champion.json points to a directory that no longer exists.
         """
         champ_dir = self.get_champion_dir()
         if champ_dir is None:

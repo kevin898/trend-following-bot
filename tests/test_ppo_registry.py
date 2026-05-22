@@ -70,15 +70,19 @@ def test_load_returns_correct_metadata(tmp_path):
 
 
 def test_promote_and_load_champion(tmp_path):
-    """promote_champion() then load_champion() round-trips the model."""
+    """promote_champion() then load_champion() round-trips the model and produces valid predictions."""
     vec_env = DummyVecEnv([_env_fn()])
     model = make_ppo(vec_env)
     registry = PPORegistry(tmp_path / "ppo_registry")
     version_dir = registry.save(model, total_timesteps=256, eval_metrics={})
     registry.promote_champion(version_dir)
     loaded_model, metadata = registry.load_champion()
-    assert loaded_model is not None
     assert registry.get_champion_dir() == version_dir
+    # Verify the loaded model is functional by running a prediction
+    obs = vec_env.reset()
+    action, _ = loaded_model.predict(obs, deterministic=True)
+    assert action.shape == (1,)
+    assert 0 <= int(action[0]) <= 5
     vec_env.close()
 
 

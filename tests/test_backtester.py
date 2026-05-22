@@ -41,7 +41,7 @@ def test_long_trade_wins_on_rising_prices():
     n = 50
     close = np.linspace(2000.0, 2100.0, n)
     high = close + 5.0
-    low = close - 2.0       # low never hits SL (entry - 1.5*ATR = entry - 30)
+    low = close - 2.0       # low never hits SL (entry=close+11, SL=entry-30=close-19; low < close-2 never below close-19)
     atr = np.full(n, 20.0)
     hours_utc = np.full(n, 10)
     probs = _flat_probs(n, p_up=0.80, p_down=0.05)

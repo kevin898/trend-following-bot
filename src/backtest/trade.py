@@ -17,7 +17,7 @@ class Trade:
     direction: int
     entry_bar: int
     entry_price: float
-    sl_price: float         # updated by trailing stop logic each bar
+    sl_price: float         # initial SL at open; mutated in-place by trailing stop each bar
     lot_size: float
     entry_equity: float     # equity when trade was opened (for pct PnL)
     exit_bar: int = -1

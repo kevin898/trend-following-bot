@@ -33,6 +33,7 @@ def make_ppo(
     gae_lambda: float = 0.95,
     clip_range: float = 0.2,
     ent_coef: float = 0.01,
+    verbose: int = 0,
 ) -> PPO:
     """Create a PPO model with spec-recommended hyperparameters.
 
@@ -46,6 +47,8 @@ def make_ppo(
         gae_lambda:    GAE lambda for advantage estimation
         clip_range:    PPO clipping range
         ent_coef:      entropy bonus coefficient (encourages exploration)
+        verbose:       SB3 verbosity level (0=silent, 1=info); default 0 for
+                       test-friendliness; pass 1 explicitly for real training
 
     Returns:
         Configured PPO instance (not yet trained).
@@ -61,8 +64,8 @@ def make_ppo(
         gae_lambda=gae_lambda,
         clip_range=clip_range,
         ent_coef=ent_coef,
-        policy_kwargs=_DEFAULT_POLICY_KWARGS,
-        verbose=1,
+        policy_kwargs=dict(_DEFAULT_POLICY_KWARGS),
+        verbose=verbose,
     )
 
 
@@ -84,7 +87,9 @@ def train_ppo(
         vec_env:           training VecEnv (n_envs parallel TradingEnvs)
         eval_env:          evaluation VecEnv (single env, val split)
         total_timesteps:   total training steps (all envs combined)
-        eval_freq:         evaluate every this many TOTAL timesteps
+        eval_freq:         evaluate every this many TOTAL timesteps;
+                           internally divided by vec_env.num_envs to get
+                           the per-env step count EvalCallback expects
         best_model_path:   directory to save best_model.zip + evaluations.npz
         learning_rate:     PPO learning rate
         extra_callbacks:   additional SB3 callbacks merged alongside EvalCallback
@@ -106,7 +111,7 @@ def train_ppo(
         best_model_save_path=str(best_model_path),
         log_path=str(best_model_path),
         eval_freq=per_env_eval_freq,
-        n_eval_episodes=1,
+        n_eval_episodes=5,
         deterministic=True,
         render=False,
     )
@@ -139,6 +144,11 @@ def train_ppo(
             last_rewards = data["results"][-1]
             eval_results["mean_reward"] = float(np.mean(last_rewards))
             eval_results["std_reward"] = float(np.std(last_rewards))
+    else:
+        log.warning(
+            "evaluations.npz not found; mean_reward=0.0 is a fallback, "
+            "not an actual evaluation result"
+        )
 
     log.info(
         f"Training complete | best mean_reward={eval_results['mean_reward']:.4f}"

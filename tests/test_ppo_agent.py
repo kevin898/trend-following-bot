@@ -42,7 +42,7 @@ def _env_fn(n: int = 200, seed: int = 0):
 
 
 def test_make_ppo_returns_ppo_instance():
-    """make_ppo() creates a PPO with action_space.n == 6."""
+    """make_ppo(vec_env) creates a PPO with action_space.n == 6."""
     vec_env = DummyVecEnv([_env_fn()])
     model = make_ppo(vec_env)
     assert isinstance(model, PPO)
@@ -69,10 +69,10 @@ def test_train_ppo_returns_model_and_eval_dict(tmp_path):
 
 
 def test_ppo_predict_valid_action():
-    """model.predict() on a zero obs returns action in [0, 5]."""
+    """model.predict() on a real env observation returns action in [0, 5]."""
     vec_env = DummyVecEnv([_env_fn()])
     model = make_ppo(vec_env)
-    obs = np.zeros((1, 21), dtype=np.float32)
+    obs = vec_env.reset()          # shape (1, 21) from actual env
     action, _ = model.predict(obs, deterministic=True)
     assert 0 <= int(action[0]) <= 5
     vec_env.close()

@@ -32,6 +32,15 @@ from src.utils.logging import get_logger
 
 log = get_logger(__name__)
 
+# Spread in price points by UTC hour -- mirrors Backtester._SPREAD_BY_HOUR exactly.
+# 1 point = $1 per lot for XAU.
+_SPREAD_BY_HOUR: dict[int, float] = {
+    **dict.fromkeys(range(0, 8), 35.0),     # Asian
+    **dict.fromkeys(range(8, 17), 20.0),    # London
+    **dict.fromkeys(range(17, 22), 25.0),   # NY
+    **dict.fromkeys(range(22, 24), 30.0),   # Late
+}
+
 # Selected feature indices from the 48-feature array
 # atr_14_norm=18, adx_14=14, rsi_14=24, macd_hist=25, bb_pct=20,
 # ema8_dist=8, ema50_slope=17, h1_adx=33, h4_trend=36, htf_alignment=37
@@ -60,12 +69,17 @@ _LOT_MULT: dict[int, float] = {
 class TradingEnv(gym.Env):
     """Gymnasium environment backed by pre-computed LSTM probabilities.
 
+    Entry cost mirrors Backtester: spread (from _SPREAD_BY_HOUR keyed by hours_utc)
+    is applied at open so that PPO trains against the same cost model used in
+    historical backtests.
+
     Args:
         features:              scaled feature array, shape (n_bars, 48)
         probs:                 LSTM probs [p_flat, p_up, p_down], shape (n_bars, 3)
         close, high, low:      price arrays, shape (n_bars,)
         atr:                   ATR(14) values, shape (n_bars,)
-        hours_utc:             hour of day 0-23 UTC, shape (n_bars,)
+        hours_utc:             hour of day 0-23 UTC, shape (n_bars,) -- used for
+                               session-variable spread (Asian/London/NY/Late)
         initial_equity:        starting equity in USD
         base_risk_pct:         base risk fraction per trade
         point_value_per_lot:   USD per $1 price move per lot (100 for XAU)
@@ -282,7 +296,8 @@ class TradingEnv(gym.Env):
         """Open a new trade. Returns 0.0 (cost is fully realized at close via net_pnl_pct)."""
         lot = self._compute_lot_size(atr) * lot_mult
         lot = float(np.clip(round(lot, 2), self.min_lot, self.max_lot))
-        entry_px = close_price + direction * self.slippage_pts
+        spread = _SPREAD_BY_HOUR.get(int(self._hours_utc[self._bar]), 30.0)
+        entry_px = close_price + direction * (spread / 2.0 + self.slippage_pts)
         sl_px = entry_px - direction * self.sl_atr_mult * atr
         commission = self.commission_per_lot * lot
         self._open_trade = Trade(

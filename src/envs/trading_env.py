@@ -293,13 +293,13 @@ class TradingEnv(gym.Env):
             entry_equity=self._equity,
             commission=commission,
         )
-        tc = commission / self._equity if self._equity > 0 else 0.0
-        return -tc
+        # No immediate reward at open; reward is fully realized at close via net_pnl_pct
+        return 0.0
 
     def _close_trade(
         self, trade: Trade, exit_price: float, exit_bar: int, reason: str
     ) -> float:
-        """Close trade. Returns realized_pnl_pct - transaction_cost_pct."""
+        """Close trade. Returns net_pnl_pct (gross_pnl - commission) / entry_equity."""
         trade.exit_bar = exit_bar
         trade.exit_price = exit_price
         trade.gross_pnl = (
@@ -321,8 +321,9 @@ class TradingEnv(gym.Env):
         self._closed_trades.append(trade)
         self._open_trade = None
 
-        tc = trade.commission / trade.entry_equity if trade.entry_equity > 0 else 0.0
-        return trade.net_pnl_pct - tc
+        # Reward = (gross_pnl - commission) / entry_equity = net_pnl_pct
+        # Commission is not subtracted a second time here; it is already in net_pnl.
+        return trade.net_pnl_pct
 
     def _compute_lot_size(self, atr: float) -> float:
         """risk_amount / (sl_distance * point_value_per_lot)."""

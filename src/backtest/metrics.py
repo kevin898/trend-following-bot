@@ -49,20 +49,24 @@ def compute_metrics(
 
     wins = [t for t in trades if t.net_pnl > 0]
     losses = [t for t in trades if t.net_pnl <= 0]
-    gross_wins = sum(t.net_pnl for t in wins)
-    gross_losses = abs(sum(t.net_pnl for t in losses))
+    # Note: sums over net_pnl (post-commission) -> profit_factor is net profit factor
+    net_wins = sum(t.net_pnl for t in wins)
+    net_losses = abs(sum(t.net_pnl for t in losses))
 
     win_rate = len(wins) / len(trades)
-    if gross_losses > 0:
-        profit_factor = gross_wins / gross_losses
-    elif gross_wins > 0:
+    if net_losses > 0:
+        profit_factor = net_wins / net_losses
+    elif net_wins > 0:
         profit_factor = float("inf")
     else:
         profit_factor = 0.0
 
     initial_equity = float(equity_curve[0])
     final_equity = float(equity_curve[-1])
-    total_return_pct = (final_equity - initial_equity) / initial_equity * 100.0
+    if initial_equity > 0:
+        total_return_pct = (final_equity - initial_equity) / initial_equity * 100.0
+    else:
+        total_return_pct = 0.0
 
     years = n_bars / bars_per_year if n_bars > 0 else 1.0
     if initial_equity > 0 and years > 0:

@@ -119,6 +119,13 @@ def _compute_probs(
     type=float,
     help="Minimum directional probability to open a trade",
 )
+@click.option(
+    "--seq-len",
+    default=60,
+    show_default=True,
+    type=int,
+    help="LSTM window length (must match training seq_len)",
+)
 def cli(
     parquet: str,
     split_info: str,
@@ -127,6 +134,7 @@ def cli(
     output_dir: str,
     initial_equity: float,
     confidence: float,
+    seq_len: int,
 ) -> None:
     """Run backtest with champion LSTM model and print performance report."""
     setup_logging()
@@ -167,7 +175,7 @@ def cli(
     feature_array = df_split[feat_cols].to_numpy(dtype=np.float64)
 
     # 5. Run LSTM inference
-    probs = _compute_probs(model, scaler, feature_array)
+    probs = _compute_probs(model, scaler, feature_array, seq_len=seq_len)
 
     # 6. Extract raw OHLCV + time
     close = df_split["close"].to_numpy(dtype=np.float64)
@@ -231,7 +239,7 @@ def cli(
         "model_version": metadata["version"],
         "n_bars": result.n_bars,
         "metrics": {
-            k: (float(v) if isinstance(v, (int, float, np.floating)) else v)
+            k: (float(v) if isinstance(v, (int, float, np.floating, np.integer)) else v)
             for k, v in m.items()
         },
         "equity_curve": result.equity_curve.tolist(),

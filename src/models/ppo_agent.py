@@ -76,6 +76,7 @@ def train_ppo(
     eval_freq: int = 10_000,
     best_model_path: str | Path = "data/models/ppo_best",
     learning_rate: float = 3e-4,
+    verbose: int = 0,
     extra_callbacks: list[BaseCallback] | None = None,
 ) -> tuple[PPO, dict]:
     """Train PPO and return the best checkpoint selected by EvalCallback.
@@ -92,6 +93,7 @@ def train_ppo(
                            the per-env step count EvalCallback expects
         best_model_path:   directory to save best_model.zip + evaluations.npz
         learning_rate:     PPO learning rate
+        verbose:           SB3 verbosity level (0=silent, 1=info)
         extra_callbacks:   additional SB3 callbacks merged alongside EvalCallback
 
     Returns:
@@ -101,7 +103,7 @@ def train_ppo(
     best_model_path = Path(best_model_path)
     best_model_path.mkdir(parents=True, exist_ok=True)
 
-    model = make_ppo(vec_env, learning_rate=learning_rate)
+    model = make_ppo(vec_env, learning_rate=learning_rate, verbose=verbose)
 
     # EvalCallback.eval_freq is per-env steps; convert total freq to per-env.
     per_env_eval_freq = max(eval_freq // vec_env.num_envs, 1)

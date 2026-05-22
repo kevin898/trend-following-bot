@@ -101,9 +101,11 @@ def _run_episode(
     equities = [float(env.initial_equity)]
     terminated = False
     while not terminated:
-        action, _ = ppo_model.predict(obs.reshape(1, -1), deterministic=True)
-        obs, _, terminated, _, info = env.step(int(action[0]))
+        action, _ = ppo_model.predict(obs, deterministic=True)
+        obs, _, terminated, _, info = env.step(int(action))
         equities.append(float(info["equity"]))
+    # env._closed_trades is a private attribute -- TradingEnv does not expose a
+    # public property. This access is intentional and safe for evaluation use.
     return env._closed_trades, np.array(equities, dtype=np.float64)
 
 
@@ -232,6 +234,26 @@ def _make_env_factory(
 
 
 # ---------------------------------------------------------------------------
+# Report formatting helper
+# ---------------------------------------------------------------------------
+
+def _fmt(v: float, fmt: str) -> str:
+    """Format a metric value safely, converting non-finite floats to strings."""
+    if fmt == "d":
+        return f"{int(v):>14d}"
+    if fmt == "pct":
+        return f"{v * 100:>13.1f}%"
+    if not np.isfinite(v):
+        s = "inf" if v > 0 else "-inf"
+        return f"{s:>14s}"
+    if fmt == "f1":
+        return f"{v:>14.1f}"
+    if fmt == "f4":
+        return f"{v:>14.4f}"
+    return f"{v:>14.2f}"  # f2 default
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -349,6 +371,12 @@ def cli(
     val_end = int(info["val_end_idx"])
     feat_cols = FEATURE_NAMES + _REGIME_COLS + _ACCOUNT_COLS
 
+    if train_split == eval_split:
+        log.warning(
+            f"train_split == eval_split == '{train_split}': "
+            "PPO trains and evaluates on the same data -- results will be in-sample"
+        )
+
     # 3. Prepare train split arrays
     df_train = _slice_split(df, train_split, train_end, val_end)
     feat_tr, close_tr, high_tr, low_tr, atr_tr, hours_tr = _extract_arrays(
@@ -371,6 +399,14 @@ def cli(
 
     # 5. Build training VecEnv (n_envs with staggered start offsets)
     n_train = len(df_train)
+    min_bars_per_env = 200
+    if n_envs > n_train // min_bars_per_env:
+        raise click.BadParameter(
+            f"n_envs={n_envs} too large for {n_train} train bars "
+            f"(minimum {min_bars_per_env} bars per env required). "
+            f"Use --n-envs <= {max(1, n_train // min_bars_per_env)}",
+            param_hint="--n-envs",
+        )
     offset_step = max(n_train // n_envs, 1)
     env_fns = [
         _make_env_factory(
@@ -452,16 +488,7 @@ def cli(
     for key, label, fmt in rows:
         pv = ppo_m.get(key, 0)
         bv = bt_m.get(key, 0)
-        if fmt == "d":
-            print(f"  {label:<22} {int(pv):>14d} {int(bv):>14d}")
-        elif fmt == "pct":
-            print(f"  {label:<22} {pv * 100:>13.1f}% {bv * 100:>13.1f}%")
-        elif fmt == "f1":
-            print(f"  {label:<22} {pv:>14.1f} {bv:>14.1f}")
-        elif fmt == "f4":
-            print(f"  {label:<22} {pv:>14.4f} {bv:>14.4f}")
-        else:
-            print(f"  {label:<22} {pv:>14.2f} {bv:>14.2f}")
+        print(f"  {label:<22} {_fmt(pv, fmt)} {_fmt(bv, fmt)}")
     print("=" * 68)
 
     # 11. Save PPO to registry and promote as champion

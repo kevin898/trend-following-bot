@@ -31,6 +31,7 @@ class TrainConfig:
     lr: float = 1e-3
     weight_decay: float = 1e-5
     focal_gamma: float = 2.0
+    class_weights: list[float] | None = None  # per-class weights [FLAT, UP, DOWN]
     grad_clip: float = 1.0
     num_workers: int = 0
     seed: int = 42
@@ -69,7 +70,12 @@ class LSTMTrainer:
             lr=config.lr,
             weight_decay=config.weight_decay,
         )
-        self.criterion = FocalLoss(gamma=config.focal_gamma)
+        weight_tensor = (
+            torch.tensor(config.class_weights, dtype=torch.float32).to(device)
+            if config.class_weights is not None
+            else None
+        )
+        self.criterion = FocalLoss(gamma=config.focal_gamma, weight=weight_tensor)
         self.history: dict[str, list[float]] = {
             "train_loss": [], "val_loss": [], "val_acc": []
         }

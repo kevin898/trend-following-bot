@@ -48,6 +48,14 @@ CHECKPOINT_DIR = "data/models/checkpoints"
 @click.option("--hidden2", default=64, show_default=True, type=int, help="LSTM layer 2 units")
 @click.option("--dense", default=32, show_default=True, type=int, help="Dense layer units")
 @click.option(
+    "--weight-up", default=3.0, show_default=True, type=float,
+    help="Class weight for UP signal (label=1)",
+)
+@click.option(
+    "--weight-down", default=2.0, show_default=True, type=float,
+    help="Class weight for DOWN signal (label=2)",
+)
+@click.option(
     "--dry-run", is_flag=True, default=False,
     help="Quick smoke test: 2 epochs, tiny subset",
 )
@@ -62,12 +70,15 @@ def cli(
     hidden1: int,
     hidden2: int,
     dense: int,
+    weight_up: float,
+    weight_down: float,
     dry_run: bool,
 ) -> None:
     """Train LSTM signal model and save to model registry."""
     setup_logging()
     device = torch.device("cpu")
     log.info(f"Device: {device} | dry_run={dry_run}")
+    log.info(f"Class weights: FLAT=1.0, UP={weight_up}, DOWN={weight_down}")
 
     # 1. Load datasets + fit scaler
     log.info("Loading datasets...")
@@ -102,6 +113,7 @@ def cli(
         batch_size=batch_size,
         lr=lr,
         num_workers=0,
+        class_weights=[1.0, weight_up, weight_down],
     )
     trainer = LSTMTrainer(model, config, device=device, checkpoint_dir=CHECKPOINT_DIR)
     log.info("Starting training...")

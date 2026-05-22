@@ -50,3 +50,19 @@ def test_focal_loss_backward():
     loss.backward()
     assert inputs.grad is not None
     assert inputs.grad.shape == inputs.shape
+
+
+def test_focal_loss_with_class_weights():
+    """Class weights must upweight minority-class errors."""
+    weight = torch.tensor([1.0, 3.0, 2.0])
+    loss_fn_weighted = FocalLoss(gamma=2.0, weight=weight)
+    loss_fn_plain = FocalLoss(gamma=2.0)
+
+    # Input that strongly predicts FLAT (class 0) but true label is UP (class 1)
+    inputs = torch.tensor([[10.0, -5.0, -5.0]])
+    targets = torch.tensor([1])  # true = UP, predicted = FLAT -> error
+
+    loss_weighted = loss_fn_weighted(inputs, targets)
+    loss_plain = loss_fn_plain(inputs, targets)
+    # Weighted loss must be higher (UP weight=3 > FLAT weight=1)
+    assert loss_weighted.item() > loss_plain.item()

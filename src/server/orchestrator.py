@@ -151,8 +151,14 @@ class Orchestrator:
         is_news = bool(bar_data.get("is_news_blackout", False))
         ts = self._parse_ts(bar_data.get("timestamp", ""))
 
-        is_new_day = len(self._buffer) > 0 and self._is_new_day(ts)
-        is_new_week = len(self._buffer) > 0 and self._is_new_week(ts)
+        has_prev = len(self._buffer) > 0
+        if has_prev:
+            prev_ts = self._parse_ts(str(self._buffer[-1].get("timestamp", "")))
+            is_new_day = self._is_new_day(ts, prev_ts)
+            is_new_week = self._is_new_week(ts, prev_ts)
+        else:
+            is_new_day = False
+            is_new_week = False
         self._rm.update_equity(equity, is_new_day=is_new_day, is_new_week=is_new_week)
 
         self._buffer.append(bar_data)
@@ -160,13 +166,24 @@ class Orchestrator:
         if len(self._buffer) < self.seq_len:
             return self._hold("warming_up_%d_of_%d" % (len(self._buffer), self.seq_len))
 
+        balance = float(bar_data.get("account_balance", 10_000.0))
+        equity_ratio = (equity / balance) - 1.0 if balance > 0 else 0.0
+        pos_dir = int(bar_data.get("pos_direction", 0))
+        pos_open = float(bar_data.get("pos_open_price", 0.0))
+        close_price = float(bar_data.get("close", 0.0))
+        floating_pnl_pct = 0.0
+        if pos_dir != 0 and pos_open > 0 and equity > 0:
+            floating_pnl_pct = (close_price - pos_open) * pos_dir / equity
+
         try:
-            probs, scaled_row, unscaled_row = self._compute_features_and_probs()
+            probs, scaled_row, unscaled_row = self._compute_features_and_probs(
+                equity_ratio, floating_pnl_pct
+            )
         except Exception as exc:  # noqa: BLE001
             log.warning("Feature/LSTM error: %s", str(exc))
             return self._hold("feature_error")
 
-        obs = self._build_obs(probs, scaled_row, bar_data)
+        obs = self._build_obs(probs, scaled_row, bar_data, equity_ratio, floating_pnl_pct)
 
         try:
             action_arr, _ = self._ppo.predict(obs, deterministic=True)
@@ -195,8 +212,7 @@ class Orchestrator:
             log.info("Entry rejected: %s", risk_reason)
             return self._hold("risk_%s" % risk_reason)
 
-        sorted_p = sorted(float(x) for x in probs)
-        confidence = sorted_p[-1] - sorted_p[-2]
+        confidence = float(obs[3])  # _build_obs stores confidence at index 3
         regime = self._get_regime_str(unscaled_row)
         lot = self._rm.compute_lot(
             equity=equity, atr=atr,
@@ -214,8 +230,14 @@ class Orchestrator:
 
     def _compute_features_and_probs(
         self,
+        equity_ratio: float,
+        floating_pnl_pct: float,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Build 48-feature array and run LSTM.
+
+        Args:
+            equity_ratio:      (equity / balance) - 1.0, pre-computed in process_bar
+            floating_pnl_pct:  (close - pos_open) * pos_dir / equity, pre-computed
 
         Returns:
             probs:        shape (3,) [p_flat, p_up, p_down]
@@ -245,17 +267,6 @@ class Orchestrator:
         n = len(feat_42)
 
         regime_4 = self._compute_regime_features(h1_df, n)
-
-        last_bar = list(self._buffer)[-1]
-        balance = float(last_bar.get("account_balance", 10_000.0))
-        equity = float(last_bar.get("account_equity", balance))
-        equity_ratio = (equity / balance) - 1.0 if balance > 0 else 0.0
-        close_price = float(last_bar.get("close", 0.0))
-        pos_dir = int(last_bar.get("pos_direction", 0))
-        pos_open = float(last_bar.get("pos_open_price", 0.0))
-        floating_pnl_pct = 0.0
-        if pos_dir != 0 and pos_open > 0 and equity > 0:
-            floating_pnl_pct = (close_price - pos_open) * pos_dir / equity
 
         account_2 = np.array([[equity_ratio, floating_pnl_pct]], dtype=np.float64)
         account_tiled = np.tile(account_2, (n, 1))
@@ -293,6 +304,12 @@ class Orchestrator:
         try:
             states, confs = self._hmm.predict_with_confidence(h1_df)
             last_state = int(states[-1])
+            if not (0 <= last_state <= 2):
+                log.warning(
+                    "HMM returned invalid state %d -- defaulting to trending", last_state
+                )
+                regime_4[:, 0] = 1.0
+                return regime_4
             last_conf = float(confs[-1])
             regime_4[:, last_state] = 1.0
             regime_4[:, 3] = last_conf
@@ -306,6 +323,8 @@ class Orchestrator:
         probs: np.ndarray,
         scaled_row: np.ndarray,
         bar_data: dict,
+        equity_ratio: float,
+        floating_pnl_pct: float,
     ) -> np.ndarray:
         """Build 21-dim obs matching TradingEnv._get_obs() layout.
 
@@ -320,16 +339,6 @@ class Orchestrator:
 
         market = scaled_row[MARKET_FEATURE_INDICES].astype(np.float32)
         regime = scaled_row[REGIME_INDICES].astype(np.float32)
-
-        balance = float(bar_data.get("account_balance", 10_000.0))
-        equity = float(bar_data.get("account_equity", balance))
-        equity_ratio = (equity / balance) - 1.0 if balance > 0 else 0.0
-        close_price = float(bar_data.get("close", 0.0))
-        pos_dir = int(bar_data.get("pos_direction", 0))
-        pos_open = float(bar_data.get("pos_open_price", 0.0))
-        floating_pnl_pct = 0.0
-        if pos_dir != 0 and pos_open > 0 and equity > 0:
-            floating_pnl_pct = (close_price - pos_open) * pos_dir / equity
 
         n_positions = float(int(bar_data.get("pos_count", 0)) > 0)
 
@@ -362,12 +371,12 @@ class Orchestrator:
         })
 
     def _get_regime_str(self, unscaled_row: np.ndarray) -> str:
-        """Extract regime label from unscaled one-hot at indices 42/43/44."""
-        if float(unscaled_row[42]) > 0.5:
+        """Extract regime label from unscaled one-hot at REGIME_INDICES[0/1/2]."""
+        if float(unscaled_row[REGIME_INDICES[0]]) > 0.5:
             return "trending"
-        if float(unscaled_row[43]) > 0.5:
+        if float(unscaled_row[REGIME_INDICES[1]]) > 0.5:
             return "ranging"
-        if float(unscaled_row[44]) > 0.5:
+        if float(unscaled_row[REGIME_INDICES[2]]) > 0.5:
             return "volatile"
         return "unknown"
 
@@ -382,18 +391,8 @@ class Orchestrator:
         except (ValueError, AttributeError):
             return datetime.now(timezone.utc)
 
-    def _is_new_day(self, ts: datetime) -> bool:
-        try:
-            last = list(self._buffer)[-1]
-            last_ts = self._parse_ts(str(last.get("timestamp", "")))
-            return last_ts.date() != ts.date()
-        except Exception:  # noqa: BLE001
-            return False
+    def _is_new_day(self, ts: datetime, prev_ts: datetime) -> bool:
+        return prev_ts.date() != ts.date()
 
-    def _is_new_week(self, ts: datetime) -> bool:
-        try:
-            last = list(self._buffer)[-1]
-            last_ts = self._parse_ts(str(last.get("timestamp", "")))
-            return last_ts.isocalendar()[1] != ts.isocalendar()[1]
-        except Exception:  # noqa: BLE001
-            return False
+    def _is_new_week(self, ts: datetime, prev_ts: datetime) -> bool:
+        return prev_ts.isocalendar()[1] != ts.isocalendar()[1]

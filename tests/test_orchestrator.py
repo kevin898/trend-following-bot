@@ -108,3 +108,21 @@ def test_risk_rejection_wide_spread():
         result = orch.process_bar(_make_bar(i, spread_pts=35.0))
     assert result["action"] == "HOLD"
     assert result["reason"].startswith("risk_")
+
+
+class _MockPPOClose:
+    """Always returns CLOSE_ALL action."""
+    def predict(self, obs: np.ndarray, deterministic: bool = True):
+        from src.envs.trading_env import CLOSE_ALL
+        return np.array(CLOSE_ALL), None
+
+
+def test_close_all_action():
+    """PPO CLOSE_ALL -> command action is CLOSE with ppo_close reason."""
+    orch = _make_orchestrator(ppo=_MockPPOClose())
+    result = None
+    for i in range(80):
+        result = orch.process_bar(_make_bar(i))
+    assert result["action"] == "CLOSE"
+    assert result["reason"] == "ppo_close"
+    assert result["lots"] == 0.0

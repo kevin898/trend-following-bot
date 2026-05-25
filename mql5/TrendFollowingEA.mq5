@@ -28,7 +28,7 @@
 //--- Input parameters
 input string InpServerAddr   = "tcp://127.0.0.1:5555"; // Python server address
 input int    InpTimeoutMs    = 3000;                    // ZMQ recv timeout ms
-input double InpSlAtrMult    = 1.5;                     // SL = InpSlAtrMult * ATR14
+input double InpSlAtrMult    = 1.5;                     // SL multiplier (info only; actual SL set by Python server)
 input double InpMinLot       = 0.01;                    // Min lot size
 input double InpMaxLot       = 1.0;                     // Max lot size
 input bool   InpPaperMode    = false;                   // Log signals, skip orders
@@ -130,6 +130,9 @@ void ProcessClosedBar()
       pos_direction = (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? 1 : -1;
       pos_open_price = PositionGetDouble(POSITION_PRICE_OPEN);
       pos_profit     = PositionGetDouble(POSITION_PROFIT);
+      // Recover SL from broker on EA restart (g_position_sl is 0 after reload)
+      if(g_position_sl == 0.0)
+         g_position_sl = PositionGetDouble(POSITION_SL);
 
       // Build ISO-like open time string
       datetime pos_open_dt = (datetime)PositionGetInteger(POSITION_TIME);

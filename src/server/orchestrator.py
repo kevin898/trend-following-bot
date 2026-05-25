@@ -96,6 +96,10 @@ class Orchestrator:
         self.sl_atr_mult = sl_atr_mult
         self._engine = FeatureEngine()
         self._buffer: deque[dict] = deque(maxlen=buffer_size)
+        # Position lifecycle tracking for RiskManager updates
+        self._prev_pos_count: int = 0
+        self._prev_pos_dir: int = 0
+        self._prev_pos_profit: float = 0.0
 
     @classmethod
     def from_registry_dirs(
@@ -162,6 +166,23 @@ class Orchestrator:
         self._rm.update_equity(equity, is_new_day=is_new_day, is_new_week=is_new_week)
 
         self._buffer.append(bar_data)
+
+        # --- Position lifecycle: update RiskManager from EA-reported state ---
+        cur_pos_count = int(bar_data.get("pos_count", 0))
+        cur_pos_dir = int(bar_data.get("pos_direction", 0))
+        cur_pos_profit = float(bar_data.get("pos_profit", 0.0))
+
+        if self._prev_pos_count == 0 and cur_pos_count == 1:
+            # EA confirmed a new position opened (bar after the BUY/SELL command)
+            self._rm.on_position_opened(cur_pos_dir)
+        elif self._prev_pos_count == 1 and cur_pos_count == 0:
+            # EA confirmed position is closed; use last bar's profit as win/loss signal
+            is_win = self._prev_pos_profit > 0.0
+            self._rm.on_position_closed(self._prev_pos_dir, is_win=is_win, now=ts)
+
+        self._prev_pos_count = cur_pos_count
+        self._prev_pos_dir = cur_pos_dir if cur_pos_count > 0 else self._prev_pos_dir
+        self._prev_pos_profit = cur_pos_profit
 
         if len(self._buffer) < self.seq_len:
             return self._hold("warming_up_%d_of_%d" % (len(self._buffer), self.seq_len))
@@ -395,4 +416,4 @@ class Orchestrator:
         return prev_ts.date() != ts.date()
 
     def _is_new_week(self, ts: datetime, prev_ts: datetime) -> bool:
-        return prev_ts.isocalendar()[1] != ts.isocalendar()[1]
+        return prev_ts.isocalendar()[:2] != ts.isocalendar()[:2]  # compare (year, week)

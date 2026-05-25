@@ -217,20 +217,21 @@ void OpenPosition(ENUM_ORDER_TYPE order_type, double lots, double sl_pts)
    lots = MathFloor(lots / lot_step) * lot_step;
    lots = MathMax(InpMinLot, MathMin(InpMaxLot, lots));
 
-   double point  = SymbolInfoDouble(_Symbol, SYMBOL_POINT);
    double ask    = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
    double bid    = SymbolInfoDouble(_Symbol, SYMBOL_BID);
    double price, sl;
 
+   // sl_pts is already an ATR-based price distance in raw price units (e.g. 22.5 USD
+   // for XAUUSD).  Do NOT multiply by _Point -- that would make the SL 100x too tight.
    if(order_type == ORDER_TYPE_BUY)
    {
       price = ask;
-      sl    = price - sl_pts * point;
+      sl    = price - sl_pts;
    }
    else
    {
       price = bid;
-      sl    = price + sl_pts * point;
+      sl    = price + sl_pts;
    }
 
    MqlTradeRequest req = {};
@@ -252,7 +253,24 @@ void OpenPosition(ENUM_ORDER_TYPE order_type, double lots, double sl_pts)
       return;
    }
 
-   g_ticket      = res.deal;
+   // Find the new position ticket by magic number (res.deal is deal ID, not position ticket)
+   g_ticket = 0;
+   for(int i = 0; i < PositionsTotal(); i++)
+   {
+      ulong pos_tick = PositionGetTicket(i);
+      if(PositionSelectByTicket(pos_tick) &&
+         PositionGetString(POSITION_SYMBOL) == _Symbol &&
+         (int)PositionGetInteger(POSITION_MAGIC) == InpMagicNumber)
+      {
+         g_ticket = pos_tick;
+         break;
+      }
+   }
+   if(g_ticket == 0)
+   {
+      PrintFormat("WARNING: could not find position after OrderSend deal=%d", (int)res.deal);
+      return;
+   }
    g_position_sl = sl;
    PrintFormat("OPENED %s %.2f lots @ %.5f SL=%.5f ticket=%d",
                (order_type == ORDER_TYPE_BUY) ? "BUY" : "SELL",

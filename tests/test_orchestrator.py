@@ -126,3 +126,27 @@ def test_close_all_action():
     assert result["action"] == "CLOSE"
     assert result["reason"] == "ppo_close"
     assert result["lots"] == 0.0
+
+
+def test_position_lifecycle_updates_risk_manager():
+    """EA pos_count 0->1->0 triggers on_position_opened and on_position_closed."""
+    orch = _make_orchestrator(ppo=_MockPPO())
+    # Warmup
+    for i in range(60):
+        orch.process_bar(_make_bar(i))
+    # Signal a position is now open (EA confirmed)
+    bar_open = _make_bar(60)
+    bar_open["pos_count"] = 1
+    bar_open["pos_direction"] = 1
+    bar_open["pos_profit"] = 50.0  # winning
+    orch.process_bar(bar_open)
+    assert orch._rm._open_count == 1
+    assert orch._rm._long_count == 1
+    # Signal position closed
+    bar_close = _make_bar(61)
+    bar_close["pos_count"] = 0
+    bar_close["pos_direction"] = 0
+    bar_close["pos_profit"] = 0.0
+    orch.process_bar(bar_close)
+    assert orch._rm._open_count == 0
+    assert orch._rm._consecutive_losses == 0  # was a win

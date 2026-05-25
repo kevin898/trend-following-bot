@@ -46,6 +46,7 @@ class ZmqServer:
         self._running = False
         self._ctx: zmq.Context | None = None
         self._socket: zmq.Socket | None = None
+        self._thread: threading.Thread | None = None
 
     def start(self, *, block: bool = True) -> None:
         """Start the server loop.
@@ -54,20 +55,24 @@ class ZmqServer:
             block: if True, runs in caller thread (blocking).
                    if False, runs in background daemon thread.
         """
+        if self._running:
+            raise RuntimeError("ZmqServer is already running")
         if block:
             self._serve()
         else:
-            t = threading.Thread(target=self._serve, daemon=True, name="ZmqServerThread")
-            t.start()
+            self._thread = threading.Thread(
+                target=self._serve, daemon=True, name="ZmqServerThread"
+            )
+            self._thread.start()
 
     def stop(self) -> None:
         """Signal the server loop to exit on the next receive timeout."""
         self._running = False
-        if self._socket is not None:
-            try:
-                self._socket.close(linger=0)
-            except Exception:  # noqa: BLE001
-                pass
+
+    def join(self, timeout: float = 5.0) -> None:
+        """Wait for the background thread to finish after stop()."""
+        if self._thread is not None:
+            self._thread.join(timeout=timeout)
 
     def _serve(self) -> None:
         """Main REP loop. Blocks until stop() is called."""
@@ -94,23 +99,24 @@ class ZmqServer:
                 except zmq.ZMQError:
                     break
         finally:
-            if not self._socket.closed:
+            self._running = False
+            if self._socket is not None and not self._socket.closed:
                 self._socket.close(linger=0)
-            self._ctx.term()
+            if self._ctx is not None:
+                self._ctx.term()
             log.info("ZMQ server stopped")
 
     def _handle(self, raw: str) -> str:
         """Process one message. Returns JSON reply string. Never raises."""
         try:
             bar_data = json.loads(raw)
-        except json.JSONDecodeError as exc:
+        except Exception as exc:
             log.warning(f"JSON decode error: {exc!r}")
             return json.dumps({**_ERR_CMD, "reason": "json_error"})
 
         try:
             cmd = self._fn(bar_data)
+            return json.dumps(cmd)
         except Exception as exc:  # noqa: BLE001
             log.warning(f"Orchestrator error: {exc!r}")
             return json.dumps({**_ERR_CMD, "reason": "orchestrator_error"})
-
-        return json.dumps(cmd)

@@ -72,5 +72,21 @@ def test_round_trip_background_thread():
         assert cmd["action"] == "BUY"
     finally:
         server.stop()
+        server.join()
         sock.close(linger=0)
         ctx.term()
+
+
+def test_handle_non_serializable_reply():
+    """_handle catches TypeError from json.dumps on non-serializable command and returns HOLD."""
+    import numpy as np
+
+    def numpy_fn(bar_data: dict) -> dict:
+        return {"action": "BUY", "lots": np.float32(0.03), "sl_pts": np.float32(22.5),
+                "mode": "LIVE", "reason": ""}
+
+    server = ZmqServer(orchestrator_fn=numpy_fn)
+    reply = server._handle('{"close": 2000.0}')
+    cmd = json.loads(reply)
+    assert cmd["action"] == "HOLD"
+    assert "orchestrator_error" in cmd["reason"]
